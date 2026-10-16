@@ -39,30 +39,3 @@ node --test tests/*.test.mjs
 ```
 
 Tests du minuteur hors pauses, des semaines locales, de la restauration, des dates, des images et des erreurs de quota. La validation visuelle doit être complétée dans un navigateur.
-
-## Mettre le code sur GitHub
-
-Créer un dépôt privé vide sur GitHub, sans README ni licence générés, puis depuis ce dossier :
-
-```sh
-git init -b main
-git add .
-git commit -m "Initialiser le MVP Atelier"
-git remote add origin https://github.com/VOTRE_COMPTE/atelier.git
-git push -u origin main
-```
-
-Si GitHub CLI est installé, s’authentifier au préalable avec `gh auth login` puis `gh auth setup-git`. Suivre le flux navigateur de GitHub ; ne jamais ajouter de token, de clé privée ou de données de carnet au dépôt. Une autre possibilité est d’utiliser une clé SSH configurée et une URL `git@github.com:VOTRE_COMPTE/atelier.git`.
-
-Si un dépôt local existe déjà, utiliser `git status` et vérifier `git remote -v` avant de modifier les remotes. Le dépôt de développement et l’hébergement sont deux choses différentes : pousser le code ne déploie pas automatiquement le site.
-
-## Structure
-
-- `dist/index.html` : coque de l’application.
-- `dist/style.css` : styles et responsive.
-- `dist/app.js` : écrans, interactions, minuteur et sauvegardes.
-- `dist/domain.js` : données, validation et calculs testables.
-- `dist/data.js` : exercices et références.
-- `tests/` : tests du domaine.
-
-Pour un hébergement statique, publier le contenu de `dist/`. Cette version ne contient pas de serveur et ne nécessite pas de compilation. Une future version avec comptes et synchronisation devra isoler les données par utilisateur côté serveur.
