@@ -1,0 +1,11 @@
+{
+  "name": "atelier",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Un atelier personnel pour progresser en dessin digital.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dev": "python -m http.server 8000 --directory dist"
+  }
+}
