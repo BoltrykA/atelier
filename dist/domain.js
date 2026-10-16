@@ -8,8 +8,9 @@ export function dateKey(value = new Date()) {
   const d = new Date(value);
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
+// Empty goal/cue values display localized suggestions without storing translated copy.
 export function defaults() {
-  return { version: 1, goal: 'Donner de la profondeur à mes paysages', track: 'composition', minutes: 15, favorites: [], sessions: [], routine: {days:[1,3,6], time:'19:00', cue:'Après le dîner', target:3} };
+  return { version: 1, goal: '', track: 'composition', minutes: 15, favorites: [], sessions: [], routine: {days:[1,3,6], time:'19:00', cue:'', target:3} };
 }
 export function normalize(value) {
   const d = defaults();

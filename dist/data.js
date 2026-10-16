@@ -1,27 +1,50 @@
-export const tracks = {
- composition:{name:'Composition', subtitle:'Guider le regard, raconter une image.', image:'assets/landscape.svg', skills:['Point focal','Profondeur','Masses','Rythme'], lessons:[
-  {id:'comp-masses',title:'Un paysage, trois grandes masses',description:'Simplifiez le paysage en trois zones : premier plan, plan intermédiaire et arrière-plan. Laissez les détails de côté.',criterion:'Les trois plans se distinguent même en petite taille.',tip:'Une silhouette claire peut raconter beaucoup, avant le premier détail.'},
-  {id:'comp-focus',title:'Un point focal qui se lit',description:'Dessinez trois petites compositions du même paysage. Déplacez le contraste le plus fort pour guider le regard à un endroit différent.',criterion:'Une personne peut identifier le sujet principal sans explication.',tip:'Changer une seule variable rend les différences plus faciles à observer.'},
-  {id:'comp-depth',title:'Donner de l’espace à une scène',description:'Construisez un paysage avec chevauchements, tailles différentes et contrastes plus doux au loin.',criterion:'Vous pouvez nommer les indices qui créent la profondeur.',tip:'Réutilisez un principe dans votre propre scène pour explorer son transfert.'},
-  {id:'comp-project',title:'Votre paysage, votre intention',description:'Créez une petite scène personnelle. Choisissez une émotion, puis organisez trois grandes masses et un point focal pour la servir.',criterion:'La composition soutient l’émotion que vous aviez choisie.',tip:'Vous pouvez refaire cette séance sur une nouvelle scène et comparer vos décisions.'}
- ]},
- values:{name:'Lumière & valeurs',subtitle:'Faire exister les formes avec la lumière.',image:'assets/values.svg',skills:['Valeurs','Volume','Ombres','Contraste'],lessons:[
- {id:'val-three',title:'Faire simple avec trois valeurs',description:'Dessinez une sphère et un cube en utilisant uniquement trois gris. Choisissez une seule direction de lumière.',criterion:'Les volumes restent lisibles sans contours ajoutés.',tip:'Une contrainte réduit les décisions et concentre l’attention sur le problème choisi.'},
- {id:'val-shadow',title:'Observer l’ombre portée',description:'Placez un objet près d’une lampe. Dessinez son ombre et comparez sa direction avec la source de lumière.',criterion:'L’ombre est cohérente avec la lumière et le contact au sol.',tip:'Une observation réelle complète utilement les images de référence.'},
- {id:'val-portrait',title:'Éclairer un visage',description:'À partir du portrait proposé, regroupez le visage en zones claires et sombres. N’ajoutez les petits détails qu’après.',criterion:'La lumière se comprend avant les yeux et la bouche.',tip:'Revenez sur ce principe un autre jour, avec une autre référence.'},
- {id:'val-project',title:'La lumière de votre scène',description:'Appliquez une lumière choisie à votre propre dessin. Faites d’abord une miniature en gris avant de choisir les couleurs.',criterion:'La hiérarchie des valeurs fonctionne à petite taille.',tip:'Votre projet personnel permet de tester ce que vous avez compris.'}
- ]},
- character:{name:'Personnage & geste',subtitle:'Construire une pose qui exprime quelque chose.',image:'assets/gesture.svg',skills:['Geste','Silhouette','Construction','Expression'],lessons:[
- {id:'char-line',title:'Capturer le mouvement',description:'Dessinez cinq gestes rapides d’après la pose proposée, puis inventez cinq variations. Cherchez la direction générale plutôt que l’anatomie détaillée.',criterion:'La direction du mouvement est claire dans chaque esquisse.',tip:'La rapidité est ici une contrainte d’exercice, pas un objectif de performance.'},
- {id:'char-silhouette',title:'Une silhouette expressive',description:'Créez trois silhouettes d’un personnage qui attend, hésite ou se réjouit. Choisissez celle qui exprime le mieux votre intention.',criterion:'La pose est compréhensible sans détails du visage.',tip:'Vos goûts peuvent guider les essais : cartoon, manga ou réalisme.'},
- {id:'char-build',title:'Construire avec des volumes',description:'Décomposez la pose en tête, cage thoracique et bassin. Reliez ces volumes et vérifiez l’équilibre du personnage.',criterion:'Les volumes donnent une orientation cohérente à la pose.',tip:'Comparez un aspect à la fois pour garder le retour utile.'},
- {id:'char-project',title:'Un personnage qui raconte',description:'Dessinez votre personnage dans une action quotidienne. Commencez par le geste, puis la silhouette, avant les détails de style.',criterion:'L’action se lit et le personnage tient dans son espace.',tip:'Une étude peut rester imparfaite tout en répondant à la question posée.'}
- ]}
-};
-export const artworks = [
- {id:'landscape',title:'La vallée tranquille',artist:'Atelier · illustration originale',date:'2026',style:'Paysage',skill:'Composition',track:'composition',image:'assets/landscape.svg',rights:'Illustration originale créée pour ce prototype · CC0',observation:'Les contrastes diminuent vers le fond. Les masses sombres du premier plan encadrent l’ouverture lumineuse.'},
- {id:'portrait',title:'Portrait en lumière douce',artist:'Atelier · illustration originale',date:'2026',style:'Portrait',skill:'Valeurs',track:'values',image:'assets/character.svg',rights:'Illustration originale créée pour ce prototype · CC0',observation:'Les grandes formes du visage et du vêtement précèdent les détails. Observez leur séparation de valeurs.'},
- {id:'values',title:'Deux volumes, une lumière',artist:'Atelier · schéma d’étude original',date:'2026',style:'Étude',skill:'Valeurs',track:'values',image:'assets/values.svg',rights:'Illustration originale créée pour ce prototype · CC0',observation:'Trois familles de valeurs suffisent à séparer les faces, suggérer le volume et poser les objets au sol.'},
- {id:'gesture',title:'Le geste avant le détail',artist:'Atelier · schéma d’étude original',date:'2026',style:'Personnage',skill:'Geste',track:'character',image:'assets/gesture.svg',rights:'Illustration originale créée pour ce prototype · CC0',observation:'La courbe centrale relie la tête, le torse et le bassin. Elle donne une direction à la pose.'}
-];
-export const museumIds=[27992,28560];
+// IDs are stable across languages and existing version-1 notebook backups.
+export function localizedData(t) {
+  const definitions = {
+    composition: {
+      image: 'assets/landscape.svg', skills: ['focus', 'depth', 'shapes', 'rhythm'],
+      lessons: ['comp-masses', 'comp-focus', 'comp-depth', 'comp-project'],
+    },
+    values: {
+      image: 'assets/values.svg', skills: ['values', 'volume', 'shadows', 'contrast'],
+      lessons: ['val-three', 'val-shadow', 'val-portrait', 'val-project'],
+    },
+    character: {
+      image: 'assets/gesture.svg', skills: ['gesture', 'silhouette', 'construction', 'expression'],
+      lessons: ['char-line', 'char-silhouette', 'char-build', 'char-project'],
+    },
+  };
+  const tracks = Object.fromEntries(Object.entries(definitions).map(([id, track]) => [id, {
+    image: track.image,
+    name: t(`track.${id}.name`), subtitle: t(`track.${id}.subtitle`),
+    skills: track.skills.map(skill => t(`skill.${skill}`)),
+    lessons: track.lessons.map(id => ({id, ...Object.fromEntries(
+      ['title', 'description', 'criterion', 'tip'].map(field => [field, t(`lesson.${id}.${field}`)]),
+    )})),
+  }]));
+  const artworks = [
+    ['landscape', 'composition', 'landscape', 'track.composition.name', 'illustrator'],
+    ['portrait', 'values', 'character', 'skill.values', 'illustrator'],
+    ['values', 'values', 'values', 'skill.values', 'diagram'],
+    ['gesture', 'character', 'gesture', 'skill.gesture', 'diagram'],
+  ].map(([id, track, image, skill, artist]) => ({
+    id, track, image: `assets/${image}.svg`, date: '2026',
+    title: t(`art.${id}.title`), artist: t(`art.${artist}`),
+    style: t(`art.${id}.style`), skill: t(skill),
+    rights: t('art.rights'), observation: t(`art.${id}.observation`),
+  }));
+  return {tracks, artworks};
+}
+
+export const museumIds = [27992, 28560];
+
+// Museum titles, artist names and dates are provider content, not interface copy.
+export function localizeMuseumArtwork(artwork, t) {
+  return {
+    ...artwork,
+    artist: artwork.artist || t('museum.artist'),
+    style: t(artwork.museumId === 27992 ? 'museum.postimpressionism' : 'museum.painting'),
+    skill: t('track.composition.name'), rights: t('museum.rights'),
+    observation: t(artwork.museumId === 27992 ? 'museum.observeLandscape' : 'museum.observeRoom'),
+  };
+}
