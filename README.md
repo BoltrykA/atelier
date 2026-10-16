@@ -16,12 +16,32 @@ Open http://localhost:8000. JavaScript modules require an HTTP server; do not op
 
 - Three learning paths with four exercises each: composition, light and values, character and gesture.
 - Sessions of 5, 15, or 30 minutes; pause and resume; recorded duration excludes pauses.
-- A finite gallery with search, filters, bookmarks, and four original illustrations.
-- Optional loading of two artworks through the public Art Institute of Chicago API, after checking `is_public_domain`.
+- A gallery with search, skill/source filters, bookmarks, and four original illustrations.
+- Optional batch loading from Wikimedia Commons, the Met, Cleveland Museum of Art, and the Art Institute of Chicago, with per-image reuse checks.
+- Commons file-page import and a form for adding references with documented licenses; credits can be copied for reuse.
 - A notebook with notes, local images, editing, confirmed deletion, and comparison.
 - JSON export/import with confirmation before replacing existing data.
 - A flexible routine and recurring calendar appointments exported as `.ics` files.
 - A language selector in the header and settings, with a remembered preference. Switching languages does not reset a running session, bookmarks, or form drafts.
+
+## Open artwork collections
+
+Use **Explore open collections** in the gallery to load a bounded batch from a chosen source. The collection search applies to Commons and the Met; the regular gallery search filters already loaded references. Repeat **Load more** for the next batch. Only records with an eligible image and complete credits are added. A failed source leaves existing references intact and displays a retry message. Records skipped for unsupported rights/images and failed requests are reported separately.
+
+| Source | Accepted image rights | Reference policy |
+| --- | --- | --- |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia) | CC BY / CC BY-SA 2.0, 2.5, 3.0, 4.0; CC0 1.0; Public Domain Mark 1.0 | Reads `imageinfo.extmetadata.LicenseUrl`, author and attribution. Missing licenses/authors or reported extra restrictions are rejected. Includes digital art and traditional media. |
+| [The Met](https://www.metmuseum.org/about-the-met/policies-and-documents/open-access) | CC0 images | Requires `isPublicDomain === true` and an image from the museum image host. Dataset availability alone does not authorize image reuse. |
+| [Cleveland Museum of Art](https://www.clevelandart.org/open-access) | CC0 images | Requires `share_license_status === "CC0"` and an image from its open-access CDN. |
+| [Art Institute of Chicago](https://www.artic.edu/open-access/open-access-images) | CC0 images | Requires `is_public_domain === true` and a valid IIIF image ID. |
+
+Every external card retains the artwork title, artist, credit line, source link and license link. The detail view also lists changes and reuse conditions; **Copy credit** includes these details. CC BY requires attribution and change notices; CC BY-SA additionally requires qualifying adaptations to use the same or a compatible license. Displaying a smaller image is recorded separately from artistic changes. Source metadata is kept as plain text and never inserted as HTML. The per-image license must be checked for your intended use; a site-wide policy is not substituted for it. Credit does not grant permission to reuse an otherwise restricted image.
+
+**Add a reference** can read rights metadata from a Commons `https://commons.wikimedia.org/wiki/File:…` page. For another website, supply a title, artist, direct HTTPS image URL, source page showing the license, supported license, required credit line, and any changes. Confirm that you checked the image rights. Manually entered rights are labeled as supplied by you; the application cannot independently verify an arbitrary website’s license. Noncommercial, no-derivatives, all-rights-reserved, missing, or unrecognized licenses are not supported. Do not infer a license from an artwork being publicly viewable.
+
+Up to 200 external references are stored alongside the notebook in the optional `references` field of `atelier.v1`. Their metadata, credits and links survive reloads, language changes, and JSON export/import; image bytes remain on their hosts. Old backups without `references` still import. Restoring a backup replaces both notebook and gallery references. Invalid/unsupported references in a backup stop restoration rather than silently discarding credits. Removing a reference also removes its bookmark, without deleting notebook studies.
+
+No API keys or backend are needed. A deployment’s network/CSP must permit API requests to `api.artic.edu`, `collectionapi.metmuseum.org`, `openaccess-api.clevelandart.org`, and `commons.wikimedia.org`; images come from `www.artic.edu`, `images.metmuseum.org`, `openaccess-cdn.clevelandart.org`, and `upload.wikimedia.org`, plus any manually added image hosts. Provider availability, CORS, rate limits and changing metadata can affect live loading. Unit and browser fixture tests do not establish live provider availability.
 
 ## Internationalization
 
@@ -43,7 +63,7 @@ Notebook data is stored in `localStorage` under `atelier.v1`, in this browser on
 
 Active sessions stay in memory. Reloading or closing the page loses an unsaved session; the browser displays a navigation warning when supported. The timer is indicative and does not measure time actually spent drawing. Sessions are self-reported.
 
-Optional museum loading contacts `api.artic.edu` and `www.artic.edu`. No notebook content is sent to the museum. The main application works without these requests. Image import and some other features require a recent browser.
+Loading open collections contacts their public APIs. Displaying external references loads images from their original hosts, without a referrer. No notebook notes are sent to these services. The main application works without collection requests. Image import and some other features require a recent browser.
 
 Illustrations in `dist/assets/` are original and released under CC0. External works follow their provider’s stated rights. No other artists’ ArtStation, manga, or cartoon content is redistributed; integrating such content requires permission. Exercises are educational proposals that have not yet been validated by an art teacher. Research notes distinguish general findings from hypotheses about applying them to drawing.
 
@@ -53,4 +73,13 @@ Illustrations in `dist/assets/` are original and released under CC0. External wo
 node --test tests/*.test.mjs
 ```
 
-Tests cover timing outside pauses, local calendar weeks, backup normalization, dates, image validation, quota errors, translation completeness, pluralization, locale persistence, and stable content IDs. Browser checks should also cover language switching during a session, unsaved form preservation, notebook import/export, and responsive layouts.
+Tests cover timing outside pauses, local calendar weeks, backup normalization, dates, image validation, quota errors, translation completeness, pluralization, locale persistence, and stable content IDs, per-image licensing filters, metadata sanitization, bounded collection requests, and reference backup validation. Browser checks should also cover language switching during a session, unsaved form preservation, notebook import/export, and responsive layouts.
+
+
+The optional browser suite uses deterministic collection fixtures (including rejected licenses and network failures), not live provider responses. With the server running and Python's `playwright` package plus Chromium available:
+
+```sh
+python tests/gallery_browser.py --browser /usr/bin/chromium
+```
+
+It checks loading all four sources, credit copying, bookmarks after reload, Commons import, manual references, backup validation, language switching, and mobile overflow.

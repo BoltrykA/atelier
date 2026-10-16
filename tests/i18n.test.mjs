@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {catalogs, languages, createTranslator, normalizeLocale, readLocale, LANGUAGE_KEY, weekdayNames} from '../dist/i18n.js';
-import {localizedData, localizeMuseumArtwork} from '../dist/data.js';
+import {localizedData} from '../dist/data.js';
 import {defaults, normalize} from '../dist/domain.js';
 
 const placeholders = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
@@ -71,7 +71,7 @@ test('localized content preserves exercise and reference identities across langu
   assert.notEqual(localizedData(createTranslator('fr')).tracks.values.name, english.tracks.values.name);
 });
 
-test('existing French notebooks and provider metadata are never machine-translated', () => {
+test('existing French notebooks are never machine-translated', () => {
   const backup = {...defaults(), goal: 'Donner de la profondeur à mes paysages', favorites: ['landscape'],
     routine: {...defaults().routine, cue: 'Après le dîner'},
     sessions: [{id: 'old-study', title: 'Mon étude', note: 'Mes ombres', next: 'Un nouveau trait', date: '2026-10-13', minutes: 15, track: 'composition', exercise: 'comp-masses', image: ''}],
@@ -83,8 +83,5 @@ test('existing French notebooks and provider metadata are never machine-translat
     assert.ok(content.tracks.composition.lessons.some(lesson => lesson.id === restored.sessions[0].exercise));
     assert.ok(content.artworks.some(artwork => artwork.id === restored.favorites[0]));
   }
-  const provider = {museumId: 27992, title: 'A Sunday on La Grande Jatte', artist: 'Georges Seurat', date: '1884–86', source: 'https://www.artic.edu/artworks/27992'};
-  const localized = localizeMuseumArtwork(provider, createTranslator('es'));
-  for (const field of ['title', 'artist', 'date', 'source']) assert.equal(localized[field], provider[field]);
-  assert.equal(localized.style, 'Posimpresionismo');
+
 });

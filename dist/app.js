@@ -1,5 +1,7 @@
 import {KEY, defaults, normalize, saveState, dateKey, validDate, weekStats, elapsed} from './domain.js';
-import {localizedData, localizeMuseumArtwork, museumIds} from './data.js';
+import {localizedData} from './data.js';
+import {licenses, providerNames, REFERENCE_LIMIT, normalizeReference, attributionText, httpsUrl} from './references.js';
+import {loadProvider, importCommons} from './providers.js';
 import {LANGUAGE_KEY, languages, readLocale, normalizeLocale, createTranslator, weekdayNames} from './i18n.js';
 
 const $ = selector => document.querySelector(selector);
@@ -13,8 +15,10 @@ let t = createTranslator(locale);
 const msg = (key, parameters) => esc(t(key, parameters));
 const number = value => new Intl.NumberFormat(locale, {maximumFractionDigits: 1}).format(value);
 let {tracks, artworks} = localizedData(t);
-let museumArtworks = [];
-const artworkList = () => [...artworks, ...museumArtworks.map(artwork => localizeMuseumArtwork(artwork, t))];
+const artworkList = () => [...artworks, ...state.references.map(reference => ({
+  ...reference, skill: tracks[reference.track].name, style: providerNames[reference.provider] || t('refs.personal'),
+  observation: reference.observation || t('art.practiceText'),
+}))];
 const paths={home:'M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z',gallery:'M4 4h16v16H4Zm0 11 5-5 5 5 3-3 3 3M15 8h.01',book:'M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3ZM12 6v16',notebook:'M6 3h14v18H6ZM3 7h6M3 12h6M3 17h6M11 7h5M11 11h5',calendar:'M4 5h16v16H4ZM4 10h16M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01',arrow:'M5 12h14m-5-5 5 5-5 5',clock:'M12 8v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',bookmark:'M6 3h12v18l-6-4-6 4Z',leaf:'M5 19c-4-13 12-8 15-16 2 14-6 18-13 14m-2 4L16 10',check:'m5 12 4 4L19 6',play:'m8 5 11 7-11 7Z'};
 const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[n]||paths.arrow}"/></svg>`;
 const nav = [
@@ -30,8 +34,10 @@ try {
   if (raw) state = normalize(JSON.parse(raw));
 } catch { storageWarning = true; }
 let active = null, timerInterval = null, finishDraft = null;
-let gallerySearch = '', galleryFilter = 'all', gallerySaved = false;
-let toastTimer = null, museumLoading = false, museumLoaded = false;
+let gallerySearch = '', galleryFilter = 'all', gallerySaved = false, gallerySource = 'all', collectionSearch = '';
+const loadingProviders = new Set(), providerBatches = new Map(), providerReports = new Map();
+let galleryGeneration = 0;
+let toastTimer = null;
 let modalRenderer = null, pendingImport = null;
 
 function toast(message) {
@@ -104,9 +110,9 @@ function switchLanguage(value) {
 function artCard(artwork) {
   const saved = state.favorites.includes(artwork.id);
   return `<article class="art-card"><div class="art-media">
-    <button class="art-open" data-action="art" data-id="${esc(artwork.id)}" aria-label="${msg('art.view', {title: artwork.title})}"><img src="${esc(artwork.image)}" alt="${esc(artwork.title)}" loading="lazy"></button>
+    <button class="art-open" data-action="art" data-id="${esc(artwork.id)}" aria-label="${msg('art.view', {title: artwork.title})}"><img src="${esc(artwork.image)}" alt="${esc(artwork.title)}" loading="lazy" referrerpolicy="no-referrer"></button>
     <button class="bookmark ${saved ? 'saved' : ''}" data-action="favorite" data-id="${esc(artwork.id)}" aria-label="${msg(saved ? 'art.removeLabel' : 'art.saveLabel', {title: artwork.title})}" aria-pressed="${saved}">${icon('bookmark')}</button>
-    </div><h3>${esc(artwork.title)}</h3><p class="artist">${esc(artwork.artist)}</p><span class="tag">${esc(artwork.skill)}</span><span class="tag">${msg(artwork.source ? 'art.museum' : 'art.original')}</span></article>`;
+    </div><h3>${esc(artwork.title)}</h3><p class="artist">${esc(artwork.artist)}</p><span class="tag">${esc(artwork.skill)}</span><span class="tag">${artwork.source ? esc(providerNames[artwork.provider] || t('refs.personal')) : msg('art.original')}</span>${artwork.source ? creditBlock(artwork, true) : ''}</article>`;
 }
 function week() {
   const today = new Date(), start = new Date(today);
@@ -143,16 +149,21 @@ function home() {
 }
 function gallery() {
   return intro(t('gallery.eyebrow'), t('gallery.title'), t('gallery.subtitle'),
-    `<button class="btn secondary small" data-action="museum" ${museumLoading ? 'disabled' : ''}>${msg(museumLoading ? 'gallery.loading' : museumLoaded ? 'gallery.refresh' : 'gallery.load')}</button>`) + `
+    `<button class="btn primary small" data-action="add-reference">${msg('refs.add')}</button>`) + `
+    <section class="collection-panel"><h2>${msg('refs.discover')}</h2><p>${msg('refs.discoverText')}</p>
+    <div class="form-field"><label for="collection-search">${msg('refs.search')}</label><input id="collection-search" type="search" maxlength="120" value="${esc(collectionSearch)}" placeholder="${msg('refs.searchHint')}"></div>
+    <div class="collection-grid">${Object.entries(providerNames).map(([id, name]) => `<div class="collection-card"><h3>${esc(name)}</h3><span class="tag">${id === 'commons' ? 'CC BY / CC BY-SA / CC0 / PDM' : 'CC0'}</span><button class="btn secondary small" data-action="load-provider" data-id="${id}" ${loadingProviders.has(id) ? 'disabled' : ''}>${msg(loadingProviders.has(id) ? 'gallery.loading' : [...providerBatches.keys()].some(key => key.startsWith(id + ':')) ? 'refs.more' : 'refs.load')}</button><p class="collection-status" role="status">${providerReports.has(id) ? msg(providerReports.get(id).key, providerReports.get(id).parameters) : ''}</p></div>`).join('')}</div></section>
     <div class="filter-bar"><label class="visually-hidden" for="gallery-search">${msg('gallery.searchLabel')}</label><input class="search-input" id="gallery-search" type="search" placeholder="${msg('gallery.placeholder')}" value="${esc(gallerySearch)}">
     <label class="visually-hidden" for="gallery-filter">${msg('common.skill')}</label><select id="gallery-filter"><option value="all">${msg('gallery.allSkills')}</option>${Object.entries(tracks).map(([id, track]) => `<option value="${id}" ${galleryFilter === id ? 'selected' : ''}>${esc(track.name)}</option>`).join('')}</select>
-    <button class="btn secondary small" data-action="saved-filter" aria-pressed="${gallerySaved}">${icon('bookmark')}${msg(gallerySaved ? 'gallery.myReferences' : 'gallery.saved')}</button></div><div id="gallery-results">${galleryResults()}</div><p class="gallery-note">${msg('gallery.notice')}</p>`;
+    <label class="visually-hidden" for="gallery-source">${msg('refs.sourceFilter')}</label><select id="gallery-source"><option value="all">${msg('refs.allSources')}</option>${[['original', t('art.original')], ...Object.entries(providerNames), ['custom', t('refs.personal')]].map(([id, name]) => `<option value="${id}" ${gallerySource === id ? 'selected' : ''}>${esc(name)}</option>`).join('')}</select>
+    <button class="btn secondary small" data-action="saved-filter" aria-pressed="${gallerySaved}">${icon('bookmark')}${msg(gallerySaved ? 'gallery.myReferences' : 'gallery.saved')}</button></div><div id="gallery-results">${galleryResults()}</div><p class="gallery-note">${msg('refs.privacy')}</p>`;
 }
 function galleryResults() {
   const query = gallerySearch.toLocaleLowerCase(locale);
   const filtered = artworkList().filter(artwork => (galleryFilter === 'all' || artwork.track === galleryFilter)
+    && (gallerySource === 'all' || (artwork.provider || 'original') === gallerySource)
     && (!gallerySaved || state.favorites.includes(artwork.id))
-    && `${artwork.title} ${artwork.artist} ${artwork.style} ${artwork.skill}`.toLocaleLowerCase(locale).includes(query));
+    && `${artwork.title} ${artwork.artist} ${artwork.style} ${artwork.skill} ${artwork.credit || ''}`.toLocaleLowerCase(locale).includes(query));
   return filtered.length ? `<div class="art-grid">${filtered.map(artCard).join('')}</div><p class="small-copy muted" style="margin-top:22px">${msg('gallery.results', {count: filtered.length})}</p>`
     : `<div class="empty"><h2>${msg(gallerySaved ? 'gallery.emptySaved' : 'gallery.empty')}</h2><p>${msg(gallerySaved ? 'gallery.saveHint' : 'gallery.searchHint')}</p><button class="btn secondary" data-action="clear-filters">${msg('gallery.reset')}</button></div>`;
 }
@@ -222,9 +233,9 @@ function artDetail(id) {
   const artwork = artworkList().find(artwork => artwork.id === id);
   if (!artwork) return;
   openModal(`<div class="modal-head"><span class="eyebrow">${msg('art.eyebrow')}</span><h2>${esc(artwork.title)}</h2><p>${esc(artwork.artist)} · ${esc(artwork.date)}</p></div>
-    <div class="detail-grid"><img src="${esc(artwork.image)}" alt="${esc(artwork.title)}"><div><span class="tag">${esc(artwork.skill)}</span><h3>${msg('art.observe')}</h3><p>${esc(artwork.observation)}</p><h3>${msg('art.practice')}</h3><p>${msg('art.practiceText')}</p>
+    <div class="detail-grid"><img src="${esc(artwork.image)}" alt="${esc(artwork.title)}" referrerpolicy="no-referrer"><div><span class="tag">${esc(artwork.skill)}</span><h3>${msg('art.observe')}</h3><p>${esc(artwork.observation)}</p><h3>${msg('art.practice')}</h3><p>${msg('art.practiceText')}</p>
     <button class="btn primary" data-action="study-art" data-id="${esc(artwork.id)}">${msg('art.study')} ${icon('arrow')}</button><button class="btn secondary" data-action="favorite" data-id="${esc(artwork.id)}">${msg(state.favorites.includes(artwork.id) ? 'art.remove' : 'art.save')}</button>
-    ${artwork.source ? `<a class="detail-source" href="${esc(artwork.source)}" target="_blank" rel="noopener noreferrer">${msg('art.source')}</a>` : `<span class="detail-source">${msg('art.localSource')}</span>`}<p class="detail-source">${esc(artwork.rights)}</p></div></div>`, () => artDetail(id));
+    ${artwork.source ? `${creditBlock(artwork)}<button class="btn secondary" data-action="copy-credit" data-id="${esc(artwork.id)}">${msg('refs.copy')}</button><button class="delete reference-remove" data-action="remove-reference" data-id="${esc(artwork.id)}">${msg('refs.remove')}</button>` : `<span class="detail-source">${msg('art.localSource')}</span><p class="detail-source">${esc(artwork.rights)}</p>`}</div></div>`, () => artDetail(id));
 }
 function trackDetail(id) {
   const track = tracks[id];
@@ -245,7 +256,7 @@ function timerModal() {
   if (!active) return;
   const lesson = activeLesson(), reference = artworkList().find(artwork => artwork.id === active.referenceId);
   openModal(`<div class="modal-head"><span class="eyebrow">${msg('timer.eyebrow')}</span><h2>${esc(lesson.title)}</h2><p>${esc(lesson.description)}</p></div>
-    ${reference ? `<img src="${esc(reference.image)}" alt="${esc(reference.title)}" style="height:150px;width:100%;object-fit:contain;background:#eeeade;border-radius:5px">` : ''}
+    ${reference ? `<img src="${esc(reference.image)}" alt="${esc(reference.title)}" referrerpolicy="no-referrer" style="height:150px;width:100%;object-fit:contain;background:#eeeade;border-radius:5px">${reference.source ? creditBlock(reference, true) : ''}` : ''}
     <div class="timer" id="timer-value"></div><p class="timer-status" id="timer-status"></p><div class="timer-controls"><button class="btn secondary" data-action="pause" id="pause-button">${msg('common.pause')}</button><button class="btn primary" data-action="finish">${msg('timer.finish')} ${icon('arrow')}</button></div>
     <div class="criterion"><strong>${msg('timer.question')}</strong>${esc(lesson.criterion)}</div><p class="small-copy muted" style="margin-top:15px">${esc(lesson.tip)} ${msg('timer.window')}</p><div class="form-actions"><button class="delete" data-action="discard-session">${msg('timer.discard')}</button></div>`, timerModal);
   updateTimer();
@@ -301,7 +312,12 @@ function sources() {
     ['learning', 'https://www.psychologicalscience.org/publications/journals/pspi/learning-techniques.html'],
     ['rights', 'https://api.artic.edu/docs/'],
   ];
-  openModal(`<div class="modal-head"><span class="eyebrow">${msg('app.sources')}</span><h2>${msg('sources.title')}</h2><p>${msg('sources.intro')}</p></div><ul class="source-list">${entries.map(([key, url]) => `<li><a href="${url}" target="_blank" rel="noopener noreferrer">${msg(`sources.${key}`)}</a><br>${msg(`sources.${key}Text`)}</li>`).join('')}</ul><div class="notice">${msg('sources.disclaimer')}</div>`, sources);
+  openModal(`<div class="modal-head"><span class="eyebrow">${msg('app.sources')}</span><h2>${msg('sources.title')}</h2><p>${msg('sources.intro')}</p></div><ul class="source-list">${entries.map(([key, url]) => `<li><a href="${url}" target="_blank" rel="noopener noreferrer">${msg(`sources.${key}`)}</a><br>${msg(`sources.${key}Text`)}</li>`).join('')}</ul><div class="modal-section"><h3>${msg('refs.discover')}</h3><ul class="source-list">${[
+    ['Wikimedia Commons', 'https://commons.wikimedia.org/wiki/Commons:Reusing_content_outside_Wikimedia'],
+    ['The Metropolitan Museum of Art', 'https://www.metmuseum.org/about-the-met/policies-and-documents/open-access'],
+    ['Cleveland Museum of Art', 'https://www.clevelandart.org/open-access'],
+    ['Creative Commons', 'https://creativecommons.org/licenses/by-sa/4.0/'],
+  ].map(([name, url]) => `<li><a href="${url}" target="_blank" rel="noopener noreferrer">${esc(name)}</a></li>`).join('')}</ul></div><div class="notice">${msg('sources.disclaimer')}</div>`, sources);
 }
 function download(name, content, type) {
   const url = URL.createObjectURL(new Blob([content], {type}));
@@ -343,29 +359,96 @@ function updateComparison() {
     if (session) $(`#compare-view-${id}`).innerHTML = `${session.image ? `<img src="${esc(session.image)}" alt="${esc(session.title)}">` : `<div class="notice">${msg('compare.noImage')}</div>`}<p>${esc(session.note || t('compare.noNote'))}</p>${session.next ? `<p class="muted">${msg('notebook.next')} ${esc(session.next)}</p>` : ''}`;
   }
 }
-async function loadMuseum() {
-  if (museumLoading) return;
-  museumLoading = true; render();
-  let count = 0;
-  const results = await Promise.allSettled(museumIds.map(async id => {
-    const response = await fetch(`https://api.artic.edu/api/v1/artworks/${id}?fields=id,title,artist_display,date_display,image_id,is_public_domain`, {signal: AbortSignal.timeout(12000)});
-    if (!response.ok) throw Error('museum');
-    const {data: artwork} = await response.json();
-    if (!artwork?.is_public_domain || !artwork.image_id || !Number.isInteger(artwork.id) || typeof artwork.title !== 'string' || !/^[a-zA-Z0-9-]+$/.test(artwork.image_id)) throw Error('rights');
-    return {
-      id: `museum-${artwork.id}`, museumId: artwork.id, title: artwork.title,
-      artist: String(artwork.artist_display || ''), date: String(artwork.date_display || ''), track: 'composition',
-      image: `https://www.artic.edu/iiif/2/${artwork.image_id}/full/843,/0/default.jpg`,
-      source: `https://www.artic.edu/artworks/${artwork.id}`,
-    };
-  }));
-  for (const result of results) if (result.status === 'fulfilled') {
-    museumArtworks = museumArtworks.filter(artwork => artwork.id !== result.value.id);
-    museumArtworks.push(result.value); count++;
+async function loadCollection(provider) {
+  if (!Object.hasOwn(providerNames, provider) || loadingProviders.has(provider)) return;
+  if (state.references.length >= REFERENCE_LIMIT) { toast(t('refs.limit')); return; }
+  const query = ['met', 'commons'].includes(provider) ? collectionSearch.trim() : '';
+  const key = `${provider}:${query}`, batch = providerBatches.get(key) || 0, generation = galleryGeneration;
+  loadingProviders.add(provider); render();
+  try {
+    const result = await loadProvider(provider, {query, batch});
+    if (generation !== galleryGeneration) return;
+    const incoming = result.references.filter(reference => !state.references.some(existing => existing.id === reference.id));
+    const accepted = incoming.slice(0, REFERENCE_LIMIT - state.references.length);
+    if (accepted.length && !commit(next => { next.references.push(...accepted); })) return;
+    providerBatches.set(key, batch + 1);
+    providerReports.set(provider, {key: result.references.length || result.rejected || result.failed ? 'refs.report' : 'refs.empty', parameters: {added: accepted.length, rejected: result.rejected, failed: result.failed}});
+    if (accepted.length < incoming.length) toast(t('refs.limit'));
+  } catch {
+    providerReports.set(provider, {key: 'refs.networkError'});
+  } finally {
+    loadingProviders.delete(provider);
+    if (page() === 'gallery') render();
   }
-  museumLoading = false; museumLoaded = count > 0; render();
-  toast(count ? t('museum.added', {count}) : t('museum.unavailable'));
 }
+function creditBlock(reference, compact = false) {
+  const license = licenses[reference.license];
+  if (!license) return '';
+  const reuseKey = license.shareAlike ? 'refs.shareAlike' : reference.license.startsWith('cc-by-') ? 'refs.attribution' : 'refs.publicDomain';
+  return `<div class="reference-credit ${compact ? 'compact' : ''}">
+    ${compact ? '' : `<h3>${msg('refs.credit')}</h3>`}
+    <p>${reference.artistUrl ? `<a href="${esc(reference.artistUrl)}" target="_blank" rel="noopener noreferrer">${esc(reference.artist)}</a>` : esc(reference.artist)} · ${esc(reference.title)}</p>
+    <p class="credit-line">${esc(reference.credit)}</p><a href="${esc(reference.source)}" target="_blank" rel="noopener noreferrer">${msg('refs.source')}</a>
+    <a class="license-link" href="${license.url}" target="_blank" rel="noopener noreferrer">${esc(license.name)}</a>
+    ${compact ? '' : `<p>${msg(reference.provider === 'custom' ? 'refs.manualLicense' : 'refs.reportedLicense')}</p><p>${msg(reuseKey)}</p><p>${esc(reference.changes)} ${msg('refs.displayOnly')}</p>`}
+    </div>`;
+}
+async function copyCredit(id) {
+  const reference = state.references.find(reference => reference.id === id);
+  if (!reference) return;
+  const license = licenses[reference.license];
+  const condition = license.shareAlike ? 'refs.shareAlike' : reference.license.startsWith('cc-by-') ? 'refs.attribution' : 'refs.publicDomain';
+  const credit = attributionText(reference, `${t('refs.displayOnly')}\n${t(condition)}`);
+  try { await navigator.clipboard.writeText(credit); toast(t('refs.copied')); }
+  catch { openModal(`<div class="modal-head"><h2>${msg('refs.copyFallback')}</h2></div><textarea class="credit-copy" readonly aria-label="${msg('refs.credit')}">${esc(credit)}</textarea>`, () => copyCredit(id)); }
+}
+function removeReferenceConfirmation(id) {
+  if (!state.references.some(reference => reference.id === id)) return;
+  openModal(`<div class="modal-head"><h2>${msg('refs.remove')}</h2><p>${msg('refs.removeConfirm')}</p></div><div class="form-actions"><button class="btn secondary" data-action="close">${msg('common.cancel')}</button><button class="btn primary" data-action="confirm-remove-reference" data-id="${esc(id)}">${msg('refs.remove')}</button></div>`, () => removeReferenceConfirmation(id));
+}
+function referenceForm() {
+  openModal(`<div class="modal-head"><span class="eyebrow">${msg('nav.gallery')}</span><h2>${msg('refs.add')}</h2><p>${msg('refs.formIntro')}</p></div>
+    <form id="commons-form"><div class="form-field"><label for="commons-url">${msg('refs.commonsUrl')}</label><input id="commons-url" name="url" type="url" placeholder="https://commons.wikimedia.org/wiki/File:…" required maxlength="2048"></div><button class="btn secondary" type="submit">${msg('refs.import')}</button></form>
+    <section class="modal-section"><h3>${msg('refs.manual')}</h3><form id="reference-form">
+    <div class="form-field"><label for="reference-title">${msg('entry.name')}</label><input id="reference-title" name="title" maxlength="300" required></div>
+    <div class="form-field"><label for="reference-artist">${msg('refs.artist')}</label><input id="reference-artist" name="artist" maxlength="500" required></div>
+    <div class="form-field"><label for="reference-artist-url">${msg('refs.artistUrl')}</label><input id="reference-artist-url" name="artistUrl" type="url" maxlength="2048" placeholder="https://"></div>
+    <div class="form-field"><label for="reference-source">${msg('refs.sourceUrl')}</label><input id="reference-source" name="source" type="url" maxlength="2048" placeholder="https://" required></div>
+    <div class="form-field"><label for="reference-image">${msg('refs.imageUrl')}</label><input id="reference-image" name="image" type="url" maxlength="2048" placeholder="https://" required></div>
+    <div class="form-field"><label for="reference-license">${msg('refs.license')}</label><select id="reference-license" name="license" required><option value="">—</option>${Object.entries(licenses).map(([id, license]) => `<option value="${id}">${esc(license.name)}</option>`).join('')}</select></div>
+    <div class="form-field"><label for="reference-credit">${msg('refs.creditLine')}</label><textarea id="reference-credit" name="credit" maxlength="1500" required></textarea></div>
+    <div class="form-field"><label for="reference-changes">${msg('refs.changes')}</label><input id="reference-changes" name="changes" maxlength="1000"></div>
+    <div class="form-field"><label for="reference-track">${msg('common.skill')}</label><select id="reference-track" name="track">${Object.entries(tracks).map(([id, track]) => `<option value="${id}">${esc(track.name)}</option>`).join('')}</select></div>
+    <div class="form-field"><label for="reference-observation">${msg('art.observe')}</label><textarea id="reference-observation" name="observation" maxlength="2000"></textarea></div>
+    <label class="rights-confirm"><input id="reference-confirm" name="rights" type="checkbox" required> ${msg('refs.confirmRights')}</label><div class="notice">${msg('refs.shareAlike')}</div>
+    <button class="btn primary" type="submit">${msg('refs.add')}</button></form></section><p class="gallery-note">${msg('refs.privacy')}</p>`, referenceForm);
+}
+async function submitReference(form, data) {
+  if (state.references.length >= REFERENCE_LIMIT) { toast(t('refs.limit')); return; }
+  const generation = galleryGeneration, button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  try {
+    let reference;
+    if (form.id === 'commons-form') reference = await importCommons(data.get('url'));
+    else {
+      if (!data.get('rights') || (data.get('artistUrl') && !httpsUrl(data.get('artistUrl')))) throw Error('invalid-reference');
+      reference = normalizeReference({id: `custom-${crypto.randomUUID()}`, ...Object.fromEntries(data)});
+      if (!reference) throw Error('invalid-reference');
+    }
+    if (generation !== galleryGeneration) return;
+    if (!state.references.some(existing => existing.id === reference.id) && state.references.length >= REFERENCE_LIMIT) { toast(t('refs.limit')); return; }
+    if (commit(next => {
+      next.references = next.references.filter(existing => existing.id !== reference.id);
+      next.references.push(reference);
+    })) {
+      gallerySearch = ''; galleryFilter = 'all'; gallerySource = 'all'; gallerySaved = false;
+      closeModal(); location.hash = 'gallery'; render(); artDetail(reference.id); toast(t('refs.saved'));
+    }
+  } catch (error) {
+    toast(t({'invalid-commons-url': 'refs.invalidCommons', 'unsupported-rights': 'refs.unsupported', 'invalid-reference': 'refs.invalid'}[error.message] || 'refs.networkError'));
+  } finally { button.disabled = false; }
+}
+
 async function prepareImage(file) {
   if (!file?.size) return '';
   if (file.size > 5 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw Error(t('error.image'));
@@ -386,7 +469,7 @@ function deleteConfirmation(id) {
   openModal(`<div class="modal-head"><h2>${msg('confirm.delete')}</h2><p>${msg('confirm.deleteText')}</p></div><div class="form-actions"><button class="btn secondary" data-action="close">${msg('common.cancel')}</button><button class="btn primary" data-action="confirm-delete" data-id="${esc(id)}">${msg('confirm.deleteAction')}</button></div>`, () => deleteConfirmation(id));
 }
 function restoreConfirmation() {
-  openModal(`<div class="modal-head"><h2>${msg('confirm.restore')}</h2><p>${msg('confirm.restoreText', {incoming: number(pendingImport.sessions.length), existing: number(state.sessions.length)})}</p></div><div class="form-actions"><button class="btn secondary" data-action="export">${msg('confirm.export')}</button><button class="btn secondary" data-action="close">${msg('common.cancel')}</button><button class="btn primary" data-action="confirm-import">${msg('confirm.replace')}</button></div>`, restoreConfirmation);
+  openModal(`<div class="modal-head"><h2>${msg('confirm.restore')}</h2><p>${msg('confirm.restoreText', {incoming: number(pendingImport.sessions.length), existing: number(state.sessions.length)})}</p><p>${msg('refs.restoreCount', {count: pendingImport.references.length})}</p></div><div class="form-actions"><button class="btn secondary" data-action="export">${msg('confirm.export')}</button><button class="btn secondary" data-action="close">${msg('common.cancel')}</button><button class="btn primary" data-action="confirm-import">${msg('confirm.replace')}</button></div>`, restoreConfirmation);
 }
 
 document.addEventListener('click', event => {
@@ -438,8 +521,14 @@ document.addEventListener('click', event => {
       }
     },
     'saved-filter': () => { gallerySaved = !gallerySaved; render(); },
-    'clear-filters': () => { gallerySaved = false; gallerySearch = ''; galleryFilter = 'all'; render(); },
-    museum: loadMuseum, calendar,
+    'clear-filters': () => { gallerySaved = false; gallerySearch = ''; galleryFilter = 'all'; gallerySource = 'all'; render(); },
+    'load-provider': () => loadCollection(id), 'add-reference': referenceForm,
+    'copy-credit': () => copyCredit(id), 'remove-reference': () => removeReferenceConfirmation(id),
+    'confirm-remove-reference': () => {
+      if (commit(next => { next.references = next.references.filter(reference => reference.id !== id); next.favorites = next.favorites.filter(value => value !== id); })) {
+        closeModal(); render(); toast(t('refs.removed'));
+      }
+    }, calendar,
     restart: () => { if (commit(next => { next.minutes = 5; })) start(); },
     compare,
     export: () => {
@@ -450,6 +539,7 @@ document.addEventListener('click', event => {
       if (!pendingImport) return;
       if (active) { toast(t('error.restoreActive')); return; }
       if (commit(next => Object.assign(next, pendingImport))) {
+        galleryGeneration++; providerBatches.clear(); providerReports.clear();
         pendingImport = null; closeModal(); render(); toast(t('toast.restored'));
       }
     },
@@ -457,6 +547,7 @@ document.addEventListener('click', event => {
   if (actions[action]) actions[action]();
 });
 document.addEventListener('input', event => {
+  if (event.target.id === 'collection-search') collectionSearch = event.target.value;
   if (event.target.id === 'gallery-search') {
     gallerySearch = event.target.value;
     $('#gallery-results').innerHTML = galleryResults();
@@ -464,6 +555,7 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', event => {
   if (event.target.matches('[data-language-select]')) switchLanguage(event.target.value);
+  if (event.target.id === 'gallery-source') { gallerySource = event.target.value; $('#gallery-results').innerHTML = galleryResults(); }
   if (event.target.id === 'gallery-filter') {
     galleryFilter = event.target.value; $('#gallery-results').innerHTML = galleryResults();
   }
@@ -471,9 +563,10 @@ document.addEventListener('change', event => {
 });
 document.addEventListener('submit', async event => {
   const form = event.target;
-  if (!['routine-form', 'goal-form', 'entry-form', 'import-form'].includes(form.id)) return;
+  if (!['routine-form', 'goal-form', 'entry-form', 'import-form', 'reference-form', 'commons-form'].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
+  if (form.id === 'reference-form' || form.id === 'commons-form') { await submitReference(form, data); return; }
   if (form.id === 'routine-form') {
     if (commit(next => { next.routine = {days: data.getAll('days').map(Number), time: data.get('time'), cue: data.get('cue').trim(), target: Number(data.get('target'))}; })) {
       render(); toast(t('toast.routine'));
@@ -517,6 +610,7 @@ document.addEventListener('submit', async event => {
       if (raw?.version !== 1 || !Array.isArray(raw.sessions)) throw Error(t('error.backup'));
       const imported = normalize(raw);
       if (imported.sessions.length !== raw.sessions.length) throw Error(t('error.backupEntries'));
+      if (raw.references !== undefined && (!Array.isArray(raw.references) || imported.references.length !== raw.references.length)) throw Error(t('refs.backupInvalid'));
       pendingImport = imported;
       restoreConfirmation();
     } catch (error) { toast(error.message || t('error.file')); }

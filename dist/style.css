@@ -12,3 +12,23 @@ nav a{min-width:0}
 @media(max-width:1100px){.search-shortcut kbd{display:none}}
 @media(max-width:800px){.topbar .search-shortcut .search-label{display:none}.topbar .breadcrumb{white-space:normal}}
 @media(max-width:550px){.topbar{gap:10px;padding:0 14px}.topbar .breadcrumb{flex:1;min-width:0}.breadcrumb .workspace-label{display:none}.breadcrumb>span:not(.workspace-label){display:none}.topbar .language-control select{max-width:108px}.page-intro{flex-wrap:wrap}.stats-line{flex-wrap:wrap;gap:6px}.panel-head{flex-wrap:wrap}nav a{max-width:22%;padding:7px 5px;text-align:center;line-height:1.2}nav a span{overflow-wrap:anywhere}.form-actions .btn{min-width:110px}footer{gap:15px}}
+
+.collection-panel{border:1px solid var(--line);border-radius:8px;background:var(--white);padding:22px;margin:24px 0}
+.collection-panel>p{font-size:12px;color:var(--muted);margin:10px 0}
+.collection-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.collection-card{min-width:0;border:1px solid var(--line);border-radius:6px;padding:14px;display:flex;flex-direction:column;gap:10px;align-items:start}
+.collection-card h3{font-size:12px;overflow-wrap:anywhere}
+.collection-card .btn{margin-top:auto;max-width:100%}
+.collection-status{font-size:10px;color:var(--muted);overflow-wrap:anywhere}
+.reference-credit{font-size:11px;line-height:1.5;overflow-wrap:anywhere;border-top:1px solid var(--line);padding-top:12px;margin-top:15px}
+.reference-credit a{color:var(--green);display:block;margin:6px 0}
+.reference-credit.compact{font-size:9px}
+.reference-credit p{font-size:inherit;margin:5px 0}
+.reference-credit .license-link{font-weight:600}
+.reference-remove{display:block;margin:18px 0}
+.credit-copy{width:100%;min-height:230px;border:1px solid var(--line);border-radius:5px;padding:12px;background:var(--white)}
+.rights-confirm{display:flex;align-items:start;gap:10px;font-size:12px;margin:20px 0}
+.rights-confirm input{margin-top:4px;flex-shrink:0}
+@media(max-width:1100px){.collection-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){.collection-panel{padding:16px}.collection-grid{grid-template-columns:1fr}.collection-card{padding:12px}.collection-card .tag{font-size:9px}.filter-bar select{max-width:100%}.reference-credit.compact{font-size:10px}}
+.art-card h3,.art-card .artist{overflow-wrap:anywhere}

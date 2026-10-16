@@ -1,3 +1,4 @@
+import {normalizeReferences} from './references.js';
 export const KEY = 'atelier.v1';
 export function validDate(value) {
   if(typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
@@ -10,12 +11,12 @@ export function dateKey(value = new Date()) {
 }
 // Empty goal/cue values display localized suggestions without storing translated copy.
 export function defaults() {
-  return { version: 1, goal: '', track: 'composition', minutes: 15, favorites: [], sessions: [], routine: {days:[1,3,6], time:'19:00', cue:'', target:3} };
+  return { version: 1, goal: '', track: 'composition', minutes: 15, favorites: [], references: [], sessions: [], routine: {days:[1,3,6], time:'19:00', cue:'', target:3} };
 }
 export function normalize(value) {
   const d = defaults();
   if (!value || typeof value !== 'object' || value.version !== 1) return d;
-  return {...d, goal: typeof value.goal === 'string' ? value.goal.slice(0,160) : d.goal,
+  return {...d, references: normalizeReferences(value.references), goal: typeof value.goal === 'string' ? value.goal.slice(0,160) : d.goal,
     track:['composition','values','character'].includes(value.track)?value.track:d.track,
     minutes:[5,15,30].includes(value.minutes)?value.minutes:d.minutes,
     favorites: Array.isArray(value.favorites)?value.favorites.filter(x=>typeof x==='string').slice(0,200):[],

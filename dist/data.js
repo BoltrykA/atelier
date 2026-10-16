@@ -35,16 +35,3 @@ export function localizedData(t) {
   }));
   return {tracks, artworks};
 }
-
-export const museumIds = [27992, 28560];
-
-// Museum titles, artist names and dates are provider content, not interface copy.
-export function localizeMuseumArtwork(artwork, t) {
-  return {
-    ...artwork,
-    artist: artwork.artist || t('museum.artist'),
-    style: t(artwork.museumId === 27992 ? 'museum.postimpressionism' : 'museum.painting'),
-    skill: t('track.composition.name'), rights: t('museum.rights'),
-    observation: t(artwork.museumId === 27992 ? 'museum.observeLandscape' : 'museum.observeRoom'),
-  };
-}
